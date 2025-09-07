@@ -5,7 +5,7 @@ from telegram.ext import (
 )
 
 # Stati della conversazione
-NICKNAME_UTENTE, NICKNAME_TESSERATO, USERNAME_TELEGRAM, CONFERMA = range(4)
+NICKNAME_UTENTE, NICKNAME_TESSERATO, GIOCA_IN_CITTA, USERNAME_TELEGRAM, CONFERMA = range(5)
 
 # Inserisci qui il tuo Telegram User ID numerico (non l'username)
 ADMIN_ID = 8030914400  # <---- Sostituisci con il tuo User ID
@@ -38,7 +38,13 @@ async def nickname_utente(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # Raccolta del nickname del tesserato
 async def nickname_tesserato(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["nickname_tesserato"] = update.message.text
-    await update.message.reply_text("3️⃣ Qual è l'*@username Telegram del tesserato*?")
+    await update.message.reply_text("3️⃣ Da quanto *gioca in città* il nuovo tesserato?")
+    return GIOCA_IN_CITTA
+
+# Raccolta del tempo di gioco in città
+async def gioca_in_citta(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data["gioca_in_citta"] = update.message.text
+    await update.message.reply_text("4️⃣ Qual è l'*@username Telegram del tesserato*?")
     return USERNAME_TELEGRAM
 
 # Raccolta dell'username Telegram e mostra conferma
@@ -48,9 +54,10 @@ async def username_telegram(update: Update, context: ContextTypes.DEFAULT_TYPE):
     dati = context.user_data
     conferma_testo = (
         "Conferma i Dati Inseriti:\n"
-        f"Tuo Nickname: {dati['nickname_utente']}\n"
-        f"Nickname del tesserato: {dati['nickname_tesserato']}\n"
-        f"Username Telegram Del tesserato: {dati['username_telegram']}\n\n"
+        f"👤 Tuo Nickname: {dati['nickname_utente']}\n"
+        f"👥 Nickname del tesserato: {dati['nickname_tesserato']}\n"
+        f"📅 Da quanto gioca in città: {dati['gioca_in_citta']}\n"
+        f"📱 Username Telegram del tesserato: {dati['username_telegram']}\n\n"
         "Confermi?"
     )
     keyboard = [
@@ -73,9 +80,10 @@ async def conferma(update: Update, context: ContextTypes.DEFAULT_TYPE):
         # Invio dati all'admin
         admin_message = (
             "🆕 Nuovo modulo di tesseramento ricevuto:\n\n"
-            f"Tuo Nickname: {dati['nickname_utente']}\n"
-            f"Nickname del tesserato: {dati['nickname_tesserato']}\n"
-            f"Username Telegram Del tesserato: {dati['username_telegram']}"
+            f"👤 Tuo Nickname: {dati['nickname_utente']}\n"
+            f"👥 Nickname del tesserato: {dati['nickname_tesserato']}\n"
+            f"📅 Da quanto gioca in città: {dati['gioca_in_citta']}\n"
+            f"📱 Username Telegram del tesserato: {dati['username_telegram']}"
         )
         await context.bot.send_message(chat_id=ADMIN_ID, text=admin_message)
 
@@ -91,6 +99,25 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("❌ Modulo annullato.")
     return ConversationHandler.END
 
+# Comando /cancella usato solo dall'admin per eliminare un tesseramento
+async def cancella(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Verifica che sia l'admin
+    if update.effective_user.id != ADMIN_ID:
+        await update.message.reply_text("❌ Non hai i permessi per usare questo comando.")
+        return
+
+    # Verifica che il comando sia in risposta a un messaggio
+    if not update.message.reply_to_message:
+        await update.message.reply_text("⚠️ Devi rispondere al messaggio del tesseramento da cancellare.")
+        return
+
+    # Elimina il messaggio a cui si sta rispondendo
+    try:
+        await update.message.reply_to_message.delete()
+        await update.message.reply_text("✅ Tesseramento cancellato con successo.")
+    except Exception as e:
+        await update.message.reply_text(f"❌ Errore durante la cancellazione: {e}")
+
 # Avvio del bot
 if __name__ == '__main__':
     app = ApplicationBuilder().token(TOKEN).build()
@@ -100,6 +127,7 @@ if __name__ == '__main__':
         states={
             NICKNAME_UTENTE: [MessageHandler(filters.TEXT & ~filters.COMMAND, nickname_utente)],
             NICKNAME_TESSERATO: [MessageHandler(filters.TEXT & ~filters.COMMAND, nickname_tesserato)],
+            GIOCA_IN_CITTA: [MessageHandler(filters.TEXT & ~filters.COMMAND, gioca_in_citta)],
             USERNAME_TELEGRAM: [MessageHandler(filters.TEXT & ~filters.COMMAND, username_telegram)],
             CONFERMA: [CallbackQueryHandler(conferma, pattern="confirm_.*")],
         },
@@ -107,6 +135,7 @@ if __name__ == '__main__':
     )
 
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("cancella", cancella))  # Comando per admin
     app.add_handler(conv_handler)
 
     print("🤖 Bot in esecuzione...")
